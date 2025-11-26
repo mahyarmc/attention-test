@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>آزمون توجه گو/نُگو (غربالگری)</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #111;
+      color: #f5f5f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      text-align: center;
+    }
+    #container {
+      max-width: 700px;
+      padding: 20px;
+    }
+    #stimulus {
+      font-size: 120px;
+      margin: 40px 0;
+      height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button {
+      font-size: 18px;
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    #results {
+      text-align: right;
+      direction: rtl;
+      line-height: 1.8;
+    }
+    .highlight {
+      font-weight: bold;
+      font-size: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <div id="intro">
+      <h1>آزمون کوتاه توجه گو/نُگو</h1>
+      <p>
+        این آزمون برای غربالگری اولیهٔ توجه طراحی شده است و حدود
+        <strong>۲ دقیقه</strong> طول می‌کشد.
+      </p>
+      <ul style="text-align:right;direction:rtl">
+        <li>وقتی روی صفحه حرف <strong>«X»</strong> را دیدید، سریعاً دکمهٔ <strong>Space (فاصله)</strong> را بزنید.</li>
+        <li>وقتی حرف <strong>«O»</strong> را دیدید، <strong>هیچ دکمه‌ای نزنید</strong>.</li>
+        <li>در طول آزمون صفحه را لمس نکنید، پنجره را نبندید، و به چیزی دیگری نگاه نکنید.</li>
+      </ul>
+      <p>
+        بعد از پایان آزمون، نتیجهٔ شما روی صفحه نمایش داده می‌شود.
+        <br />
+        لطفاً از صفحهٔ نتایج <strong>اسکرین‌شات بگیرید</strong> و برای پژوهشگر بفرستید.
+      </p>
+      <button id="startBtn">شروع آزمون</button>
+    </div>
+
+    <div id="stimulus" style="display:none;"></div>
+    <div id="results" style="display:none;"></div>
+  </div>
+
+  <script>
+    const totalTrials = 120;
+    const goRatio = 0.9;
+    const stimDuration = 700;
+    const trialDuration = 1000;
+    const goKey = " ";
+
+    let trials = [];
+    let currentTrialIndex = -1;
+    let trialStartTime = null;
+    let responseRegistered = false;
+
+    let goCount = 0;
+    let nogoCount = 0;
+    let hits = 0;
+    let misses = 0;
+    let commissions = 0;
+    let correctInhibitions = 0;
+    let rts = [];
+
+    const stimulusDiv = document.getElementById("stimulus");
+    const introDiv = document.getElementById("intro");
+    const resultsDiv = document.getElementById("results");
+    const startBtn = document.getElementById("startBtn");
+
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    function generateTrials() {
+      trials = [];
+      const goTrials = Math.round(totalTrials * goRatio);
+      const nogoTrials = totalTrials - goTrials;
+      for (let i = 0; i < goTrials; i++) trials.push("X");
+      for (let i = 0; i < nogoTrials; i++) trials.push("O");
+      shuffle(trials);
+    }
+
+    function startTest() {
+      generateTrials();
+      currentTrialIndex = -1;
+      hits = 0;
+      misses = 0;
+      commissions = 0;
+      correctInhibitions = 0;
+      rts = [];
+
+      introDiv.style.display = "none";
+      resultsDiv.style.display = "none";
+      stimulusDiv.style.display = "flex";
+
+      window.onkeydown = handleKeydown;
+      nextTrial();
+    }
+
+    function handleKeydown(e) {
+      if (trialStartTime === null) return;
+      if (responseRegistered) return;
+
+      if (e.key === goKey) {
+        const rt = performance.now() - trialStartTime;
+        responseRegistered = true;
+
+        const currentStim = trials[currentTrialIndex];
+        if (currentStim === "X") {
+          hits++;
+          rts.push(rt);
+        } else if (currentStim === "O") {
+          commissions++;
+        }
+      }
+    }
+
+    function nextTrial() {
+      currentTrialIndex++;
+
+      if (currentTrialIndex >= trials.length) {
+        endTest();
+        return;
+      }
+
+      const stim = trials[currentTrialIndex];
+      responseRegistered = false;
+      trialStartTime = performance.now();
+
+      stimulusDiv.textContent = stim;
+
+      setTimeout(() => {
+        stimulusDiv.textContent = "";
+      }, stimDuration);
+
+      setTimeout(() => {
+        const currentStim = stim;
+
+        if (currentStim === "X") {
+          goCount++;
+          if (!responseRegistered) {
+            misses++;
+          }
+        } else {
+          nogoCount++;
+          if (!responseRegistered) {
+            correctInhibitions++;
+          }
+        }
+        trialStartTime = null;
+        nextTrial();
+      }, trialDuration);
+    }
+
+    function endTest() {
+      stimulusDiv.style.display = "none";
+      resultsDiv.style.display = "block";
+
+      const totalTrialsLocal = goCount + nogoCount;
+      const accuracy = totalTrialsLocal > 0
+        ? Math.round((hits + correctInhibitions) / totalTrialsLocal * 100)
+        : 0;
+      const meanRT = rts.length > 0
+        ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length)
+        : 0;
+
+      resultsDiv.innerHTML = `
+        <p class="highlight">نتایج آزمون توجه گو/نُگو</p>
+        <p>تعداد کل تریل‌ها: ${totalTrialsLocal}</p>
+        <p>تعداد تریل‌های Go (حرف X): ${goCount}</p>
+        <p>تعداد تریل‌های NoGo (حرف O): ${nogoCount}</p>
+        <hr />
+        <p>پاسخ صحیح به Go (Hits): ${hits}</p>
+        <p>عدم پاسخ به Go (Omission Errors): ${misses}</p>
+        <p>پاسخ اشتباه به NoGo (Commission Errors): ${commissions}</p>
+        <p>عدم پاسخ صحیح به NoGo (Correct Inhibitions): ${correctInhibitions}</p>
+        <hr />
+        <p>میانگین زمان واکنش به پاسخ‌های صحیح Go (RT): ${meanRT} میلی‌ثانیه</p>
+        <p>دقت کلی (درصد پاسخ‌های صحیح): ${accuracy}%</p>
+        <hr />
+        <p>
+          لطفاً از این صفحه یک <strong>اسکرین‌شات واضح</strong> بگیرید و برای پژوهشگر ارسال کنید.
+        </p>
+      `;
+
+      window.onkeydown = null;
+    }
+
+    startBtn.addEventListener("click", () => {
+      startTest();
+    });
+  </script>
+</body>
+</html>
